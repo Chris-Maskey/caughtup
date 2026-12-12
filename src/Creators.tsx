@@ -34,9 +34,9 @@ export function Avatar({ creator, size }: { creator: Pick<Creator, "name" | "ava
   const [broken, setBroken] = useState(false);
   const style = { width: size, height: size };
   if (creator.avatarUrl && !broken) {
-    // The creator's tint shows until the picture has faded in over it.
+    // A neutral disc holds the place until the picture fades in; the creator's tint is for the initials fallback.
     return (
-      <span style={{ ...style, background: tint(creator.name).background }} className="flex-none overflow-hidden rounded-full">
+      <span style={style} className="flex-none overflow-hidden rounded-full bg-hover">
         <Img src={creator.avatarUrl} onError={() => setBroken(true)} className="size-full object-cover" />
       </span>
     );
