@@ -54,7 +54,7 @@ type Props = {
 
 export function Creators({ creators, filter, setFilter, justAdded, removing, onRemove }: Props) {
   return (
-    <section aria-labelledby="creators-title" className="rounded-card bg-surface p-5 lg:sticky lg:top-16">
+    <section aria-labelledby="creators-title" className="rounded-card bg-surface p-5 lg:sticky lg:top-20">
       <div className="flex items-baseline justify-between">
         <h2 id="creators-title" className="font-semibold">
           Your creators

@@ -47,7 +47,7 @@ export function App() {
   return (
     <>
       <header className="sticky top-0 z-10 bg-ground">
-        <div className="mx-auto flex h-12 max-w-[1140px] items-center justify-between px-5">
+        <div className="mx-auto flex h-12 max-w-[1140px] items-center justify-between px-5 lg:h-16">
           <a href="/" className="flex items-center gap-2 font-semibold">
             <Mark />
             Curated Feed
@@ -125,7 +125,7 @@ function Greeting({ creators, seenAt, now }: { creators: Creator[] | undefined; 
           ? `${hello}. Nothing new from your ${plural(creators.length, "creator")} ${when}.`
           : `${hello}. ${plural(summary.posts, "new post")} from ${plural(summary.creators, "creator")} ${when}.`;
   return (
-    <div className="pt-6 lg:pt-[72px]">
+    <div className="pt-6 lg:pt-14">
       <h1 className="num font-serif text-[24px] leading-[1.15] tracking-[-0.01em] md:text-[36px] md:leading-[1.1] lg:text-[48px] lg:leading-[1.05]">
         {line}
       </h1>

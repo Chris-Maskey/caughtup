@@ -38,7 +38,7 @@ html {
 
 @layer base {
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
 }
@@ -107,7 +107,7 @@ html {
   transform: scale(0.97);
 }
 
-/* The dialog is not anchored, so it stays centred. */
+/* The dialog is not anchored, so it stays centred. Tailwind centres it with `translate`, so only scale here. */
 .dialog {
   transition:
     opacity 200ms var(--ease-out),
@@ -116,7 +116,7 @@ html {
 .dialog[data-starting-style],
 .dialog[data-ending-style] {
   opacity: 0;
-  transform: translate(-50%, -50%) scale(0.97);
+  transform: scale(0.97);
 }
 .backdrop {
   transition: opacity 200ms var(--ease-out);
@@ -157,6 +157,6 @@ html {
   }
   .dialog[data-starting-style],
   .dialog[data-ending-style] {
-    transform: translate(-50%, -50%);
+    transform: none;
   }
 }
