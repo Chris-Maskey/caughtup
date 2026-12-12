@@ -42,7 +42,7 @@ export function SignIn() {
           {PASSKEYS ? (
             <PasskeyForm />
           ) : (
-            <p className="text-muted">This browser cannot use passkeys. Continue with Google, or open Curated Feed in a current browser.</p>
+            <p className="text-muted">This browser cannot use passkeys. Continue with Google, or open Caught Up in a current browser.</p>
           )}
         </section>
         <section aria-labelledby="sources-title" className="rounded-card bg-surface p-5 lg:col-span-5 lg:p-8">
@@ -203,7 +203,7 @@ function passkeyMessage(userError: Extract<SignInWithUsernamePasskeyResult, { st
     case "PROTOCOL_ERROR":
       return "Your passkey couldn't be checked. Try again.";
     case "PASSKEY_ALREADY_REGISTERED":
-      return "This device already has a passkey for Curated Feed. Sign in with its username.";
+      return "This device already has a passkey for Caught Up. Sign in with its username.";
     case "CEREMONY_ABORTED":
       return "Passkey sign-in was cancelled.";
     case "WEBAUTHN_UNSUPPORTED":

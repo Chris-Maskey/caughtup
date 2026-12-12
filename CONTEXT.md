@@ -1,4 +1,4 @@
-# Curated Feed
+# Caught Up
 
 A web app where you pick specific creators and see only their posts, newest first. No algorithm, no suggestions, no ads. The feed ends at "You're all caught up".
 

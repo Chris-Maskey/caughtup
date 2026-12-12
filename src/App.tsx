@@ -17,7 +17,7 @@ import { initials, partOfDay, since } from "./format";
 import { blur, easeOut } from "./motion";
 import { SignIn } from "./SignIn";
 
-const SEEN_KEY = "curatedfeed:seenAt";
+const SEEN_KEY = "caughtup:seenAt";
 const DAY = 86_400_000;
 
 export function App() {
@@ -44,7 +44,7 @@ function Header({ children }: { children?: React.ReactNode }) {
       <div className="mx-auto flex h-12 max-w-[1140px] items-center justify-between px-5 lg:h-16">
         <a href="/" className="flex items-center gap-2 font-semibold">
           <Mark />
-          Curated Feed
+          Caught Up
         </a>
         <div className="flex items-center gap-2">{children}</div>
       </div>
@@ -196,7 +196,7 @@ function Account() {
   );
 }
 
-const GREETED_KEY = "curatedfeed:greeted";
+const GREETED_KEY = "caughtup:greeted";
 
 function Greeting({ creators, seenAt, now }: { creators: Creator[] | undefined; seenAt: number; now: number }) {
   const summary = useQuery(api.posts.summary, { since: seenAt });

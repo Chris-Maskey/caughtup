@@ -40,7 +40,7 @@ type Outcome = Infer<typeof outcomeValidator>;
 export async function fetchText(input: string, headers: Record<string, string> = {}) {
   let url = input;
   for (let hop = 0; ; hop++) {
-    if (!isPublicHttpUrl(url)) throw new ConvexError("Curated Feed only reads public web addresses.");
+    if (!isPublicHttpUrl(url)) throw new ConvexError("Caught Up only reads public web addresses.");
     const res = await fetch(url, {
       headers: {
         "User-Agent": UA,

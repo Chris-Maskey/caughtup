@@ -1,4 +1,4 @@
-# Curated Feed
+# Caught Up
 
 Follow specific creators and read only their posts, newest first, in one feed that ends at "You're all caught up". No algorithm, no suggestions, no ads. Design notes are in `CONTEXT.md`.
 
@@ -31,8 +31,8 @@ Environment variables on the Convex deployment (`npx convex env set NAME value`)
 |---|---|---|
 | `AUTH_GOOGLE_CLIENT_ID` | Yes | The OAuth client ID from Google Cloud |
 | `AUTH_GOOGLE_CLIENT_SECRET` | Yes | The OAuth client secret from Google Cloud |
-| `SITE_URL` | Production | The frontend origin, for example `https://curatedfeed.example`. Default `http://localhost:5173`. Sign-in returns here, and passkeys are accepted only from this origin. |
-| `RP_ID` | Production | The frontend domain, for example `curatedfeed.example`. Default `localhost`. |
+| `SITE_URL` | Production | The frontend origin, for example `https://caughtup.example`. Default `http://localhost:5173`. Sign-in returns here, and passkeys are accepted only from this origin. |
+| `RP_ID` | Production | The frontend domain, for example `caughtup.example`. Default `localhost`. |
 
 Passkeys are bound to `RP_ID` for good. Set `RP_ID` and `SITE_URL` on the production deployment before anyone signs up there.
 
@@ -46,8 +46,8 @@ Passkeys are bound to `RP_ID` for good. Set `RP_ID` and `SITE_URL` on the produc
 ```bash
 npx convex env set AUTH_GOOGLE_CLIENT_ID <client id>
 npx convex env set AUTH_GOOGLE_CLIENT_SECRET <client secret>
-npx convex env set SITE_URL https://curatedfeed.example
-npx convex env set RP_ID curatedfeed.example
+npx convex env set SITE_URL https://caughtup.example
+npx convex env set RP_ID caughtup.example
 ```
 
 Never commit the secret. It lives only in the Convex deployment's environment.

@@ -189,7 +189,7 @@ function Tail({ cursor, lastPost, onMore, creators, filter, now }: Props & { cur
   return <CaughtUp text={`That's everything from ${who}${lastPost ? ` ${since(lastPost.publishedAt, now)}` : ""}.`} />;
 }
 
-const CAUGHT_UP_KEY = "curatedfeed:caughtUp";
+const CAUGHT_UP_KEY = "caughtup:caughtUp";
 
 // The product's promise. The first time it scrolls into view in a session the check draws itself; after that it rests.
 function CaughtUp({ text }: { text: string }) {
