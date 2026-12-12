@@ -61,6 +61,51 @@ export function resolveFeedUrl(url: string, body: string): string | null {
   return looksLikeFeed(body) ? url : findFeedLink(body, url);
 }
 
+// Users paste URLs that the server fetches: allow only http(s) to a name or a public IP literal.
+// shortcut: a public name that resolves to a private IP still passes (Convex has no DNS lookup); revisit if self-hosted.
+export function isPublicHttpUrl(input: string): boolean {
+  let url;
+  try {
+    url = new URL(input);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  if (host === "localhost" || host.endsWith(".localhost")) return false;
+  // The URL parser already turns 0x7f.1 or 2130706433 into 127.0.0.1, and shortens IPv6.
+  const v4 = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/)?.slice(1).map(Number);
+  if (v4) {
+    const [a, b] = v4 as [number, number];
+    return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168));
+  }
+  if (host.startsWith("[")) {
+    // "::"-prefixed covers unspecified, loopback and IPv4-mapped; fc/fd unique local; fe8-feb link-local.
+    return !/^\[(::|f[cd]|fe[89ab])/.test(host);
+  }
+  return true;
+}
+
+// The body as text, or null when it is larger than `max` bytes.
+export async function readCapped(res: Response, max: number): Promise<string | null> {
+  if (Number(res.headers.get("content-length")) > max) return null;
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 export function normalizeFeedUrl(url: string): string {
   const u = new URL(url);
   u.hash = "";

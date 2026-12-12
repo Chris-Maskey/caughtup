@@ -1,8 +1,8 @@
-import { v, type Infer } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { nextFetchDelay, parseFeed } from "./lib/feed";
+import { isPublicHttpUrl, nextFetchDelay, parseFeed, readCapped } from "./lib/feed";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -10,6 +10,8 @@ const RETENTION = 90 * DAY;
 const BATCH = 100;
 const PER_HOST = 10;
 const LEASE = 10 * MINUTE;
+const MAX_REDIRECTS = 5;
+const MAX_BODY = 5 * 1024 * 1024;
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
@@ -34,17 +36,30 @@ export const outcomeValidator = v.union(
 );
 type Outcome = Infer<typeof outcomeValidator>;
 
-export async function fetchText(url: string, headers: Record<string, string> = {}) {
-  const res = await fetch(url, {
-    headers: {
-      "User-Agent": UA,
-      Accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/html;q=0.8, */*;q=0.5",
-      ...headers,
-    },
-    redirect: "follow",
-    signal: AbortSignal.timeout(20_000),
-  });
-  return { res, body: res.status === 200 ? await res.text() : "" };
+// Every hop is checked, so a public URL cannot redirect the server to a private one.
+export async function fetchText(input: string, headers: Record<string, string> = {}) {
+  let url = input;
+  for (let hop = 0; ; hop++) {
+    if (!isPublicHttpUrl(url)) throw new ConvexError("Curated Feed only reads public web addresses.");
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": UA,
+        Accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/html;q=0.8, */*;q=0.5",
+        ...headers,
+      },
+      redirect: "manual",
+      signal: AbortSignal.timeout(20_000),
+    });
+    const location = res.headers.get("location");
+    if (res.status >= 300 && res.status < 400 && res.status !== 304 && location) {
+      if (hop === MAX_REDIRECTS) throw new ConvexError(`${new URL(input).hostname} redirects too many times.`);
+      url = new URL(location, url).href;
+      continue;
+    }
+    const body = res.status === 200 ? await readCapped(res, MAX_BODY) : "";
+    if (body === null) throw new ConvexError(`${new URL(url).hostname} sent more than 5 MB.`);
+    return { res, url, body };
+  }
 }
 
 export const get = internalQuery({

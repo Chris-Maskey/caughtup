@@ -54,13 +54,14 @@ async function get(url: string) {
   let fetched;
   try {
     fetched = await fetchText(url);
-  } catch {
+  } catch (e) {
+    if (e instanceof ConvexError) throw e;
     throw new ConvexError(`Could not reach ${new URL(url).hostname}.`);
   }
   const { res, body } = fetched;
-  if (res.status !== 200) throw new ConvexError(`${new URL(url).hostname} answered HTTP ${res.status}.`);
+  if (res.status !== 200) throw new ConvexError(`${new URL(fetched.url).hostname} answered HTTP ${res.status}.`);
   return {
-    url: res.url || url,
+    url: fetched.url,
     body,
     etag: res.headers.get("etag") ?? undefined,
     lastModified: res.headers.get("last-modified") ?? undefined,

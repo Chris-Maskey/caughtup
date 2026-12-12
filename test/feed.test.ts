@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { findFeedLink, nextFetchDelay, parseFeed, resolveFeedUrl } from "../convex/lib/feed";
+import { findFeedLink, isPublicHttpUrl, nextFetchDelay, parseFeed, readCapped, resolveFeedUrl } from "../convex/lib/feed";
 import { platformOf } from "../convex/lib/platforms";
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
@@ -136,5 +136,65 @@ describe("long text", () => {
     const text = parseFeed(feed).posts[0]!.text!;
     expect(text.endsWith("…")).toBe(true);
     expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
+});
+
+describe("URL safety", () => {
+  it.each([
+    "https://www.youtube.com/@mkbhd",
+    "http://blog.test/feed",
+    "https://8.8.8.8/rss",
+    "https://172.32.0.1/",
+    "https://[2606:4700::1111]/",
+  ])("fetches the public address %s", (url) => {
+    expect(isPublicHttpUrl(url)).toBe(true);
+  });
+
+  it.each([
+    "file:///etc/passwd",
+    "ftp://blog.test/feed",
+    "javascript:alert(1)",
+    "not a url",
+    "http://localhost:3210/",
+    "http://LOCALHOST./",
+    "http://app.localhost/",
+    "http://127.0.0.1/",
+    "http://2130706433/",
+    "http://0x7f.1/",
+    "http://0.0.0.0/",
+    "http://10.1.2.3/",
+    "http://172.16.0.1/",
+    "http://172.31.255.255/",
+    "http://192.168.1.1/",
+    "http://169.254.169.254/latest/meta-data/",
+    "http://100.64.0.1/",
+    "http://[::]/",
+    "http://[::1]/",
+    "http://[::ffff:127.0.0.1]/",
+    "http://[fd00::1]/",
+    "http://[fe80::1]/",
+  ])("refuses %s", (url) => {
+    expect(isPublicHttpUrl(url)).toBe(false);
+  });
+});
+
+describe("readCapped", () => {
+  it("reads a body within the cap, multi-byte characters across chunks intact", async () => {
+    const bytes = new TextEncoder().encode("héllo 🎥");
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(bytes.slice(0, 2));
+        c.enqueue(bytes.slice(2));
+        c.close();
+      },
+    });
+    expect(await readCapped(new Response(body), 100)).toBe("héllo 🎥");
+  });
+
+  it("refuses a body over the cap, by header or by bytes read", async () => {
+    expect(await readCapped(new Response("x".repeat(11)), 10)).toBeNull();
+    expect(await readCapped(new Response("x", { headers: { "content-length": "11" } }), 10)).toBeNull();
+    const endless = new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(new Uint8Array(4)) });
+    expect(await readCapped(new Response(endless), 10)).toBeNull();
   });
 });
