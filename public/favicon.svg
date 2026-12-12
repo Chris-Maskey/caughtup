@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+  <!-- The header mark: three posts and the end of the feed. Light bars on dark browser chrome. -->
+  <style>
+    .ink { fill: #1f201d; }
+    .dot { fill: #1b6e66; }
+    @media (prefers-color-scheme: dark) {
+      .ink { fill: #f3f3f1; }
+      .dot { fill: #4fb3a8; }
+    }
+  </style>
+  <rect class="ink" x="2" y="3" width="16" height="3" rx="1.5" />
+  <rect class="ink" x="2" y="8.5" width="12" height="3" rx="1.5" />
+  <rect class="ink" x="2" y="14" width="7" height="3" rx="1.5" />
+  <circle class="dot" cx="15.5" cy="15.5" r="2" />
+</svg>
