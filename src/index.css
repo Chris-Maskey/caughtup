@@ -95,6 +95,16 @@ html {
   opacity: 0;
 }
 
+/* Status, so it keeps turning; linear because progress has no ease. */
+.spin {
+  animation: spin 700ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* The end of the feed fades in once, when it scrolls into view. */
 .caught-up {
   opacity: 0;

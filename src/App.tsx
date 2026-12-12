@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Select } from "@base-ui/react/select";
 import NumberFlow from "@number-flow/react";
+import clsx from "clsx";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -34,6 +35,8 @@ export function App() {
   const reduce = useReducedMotion();
   const [anchor, setAnchor] = useState<number>();
   const [adding, setAdding] = useState(false);
+  // During an add the panel keeps the rows it had, so the new row enters after the dialog has gone.
+  const [held, setHeld] = useState<Set<Id<"creators">>>();
 
   useEffect(() => {
     const save = () => localStorage.setItem(SEEN_KEY, String(Date.now()));
@@ -114,14 +117,21 @@ export function App() {
             </FeedBoundary>
           </section>
           <div className="lg:col-span-4">
-            <Creators creators={creators} filter={filter} setFilter={setFilter} onRemove={onRemove} />
+            <Creators
+              creators={held ? creators?.filter((c) => held.has(c._id)) : creators}
+              filter={filter}
+              setFilter={setFilter}
+              onRemove={onRemove}
+            />
           </div>
         </div>
       </main>
       <AddCreator
         open={adding}
         setOpen={setAdding}
+        onStart={() => setHeld(new Set(creators?.map((c) => c._id)))}
         onAdded={() => setAnchor(undefined)}
+        onSettled={() => setHeld(undefined)}
       />
     </>
   );
@@ -220,29 +230,58 @@ function Filter({ creators, filter, setFilter }: { creators: Creator[]; filter: 
   );
 }
 
-function AddCreator({ open, setOpen, onAdded }: { open: boolean; setOpen: (o: boolean) => void; onAdded: (id: Id<"creators">) => void }) {
+const BUTTON = { idle: "Add", adding: "Adding", added: "Added", following: "Following" } as const;
+type Phase = keyof typeof BUTTON;
+
+function AddCreator({ open, setOpen, onStart, onAdded, onSettled }: {
+  open: boolean;
+  setOpen: (o: boolean) => void;
+  onStart: () => void;
+  onAdded: (id: Id<"creators">) => void;
+  onSettled: () => void;
+}) {
   const add = useAction(api.creators.add);
+  const reduce = useReducedMotion();
+  const input = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [error, setError] = useState<string>();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true);
+    setError(undefined);
+    setPhase("adding");
+    onStart();
     try {
       const { name, creatorId, added } = await add({ url });
+      setPhase(added ? "added" : "following");
       toast.success(added ? `Added ${name}` : `You already follow ${name}`);
       onAdded(creatorId);
-      setUrl("");
-      setOpen(false);
+      // Long enough to read the button's new state before the dialog leaves.
+      setTimeout(() => setOpen(false), 700);
     } catch (err) {
-      toast.error(err instanceof ConvexError ? String(err.data) : "Something went wrong. Try again.");
-    } finally {
-      setBusy(false);
+      const message = err instanceof ConvexError ? String(err.data) : "Something went wrong. Try again.";
+      setPhase("idle");
+      setError(message);
+      toast.error(message);
+      onSettled();
+      input.current?.focus();
     }
   };
 
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root
+      open={open}
+      // An add in flight finishes before the dialog can close.
+      onOpenChange={(o) => phase !== "adding" && setOpen(o)}
+      onOpenChangeComplete={(o) => {
+        if (o) return;
+        setUrl("");
+        setPhase("idle");
+        setError(undefined);
+        onSettled();
+      }}
+    >
       <Dialog.Portal>
         <Dialog.Backdrop className="backdrop fixed inset-0 z-40 bg-black/20" />
         <Dialog.Popup className="dialog fixed left-1/2 top-1/2 z-50 w-[min(480px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-card bg-ground p-6 shadow-[0_16px_48px_rgba(0,0,0,0.16)]">
@@ -252,29 +291,99 @@ function AddCreator({ open, setOpen, onAdded }: { open: boolean; setOpen: (o: bo
               Profile or feed link
             </label>
             <input
+              ref={input}
               id="creator-url"
-              type="url"
+              type="text"
+              inputMode="url"
+              autoComplete="url"
+              spellCheck={false}
               required
               autoFocus
+              readOnly={phase !== "idle"}
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              aria-describedby="creator-url-help"
+              onChange={(e) => {
+                setUrl(e.target.value);
+                setError(undefined);
+              }}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "creator-url-error creator-url-help" : "creator-url-help"}
               placeholder="https://www.youtube.com/@mkbhd"
-              className="mt-2 h-10 w-full rounded-full border border-border bg-ground px-4 placeholder:text-muted"
+              className={clsx(
+                "mt-2 h-10 w-full rounded-full border bg-ground px-4 placeholder:text-muted focus-visible:outline-offset-[-1px]",
+                error ? "border-negative" : "border-border",
+              )}
             />
+            {error && (
+              <p id="creator-url-error" className="mt-2 text-[12px] leading-4 text-negative">
+                {error}
+              </p>
+            )}
             <p id="creator-url-help" className="mt-2 text-[12px] leading-4 text-muted">
               YouTube, Bluesky, Mastodon, Substack, or any site with an RSS feed.
             </p>
             <div className="mt-6 flex justify-end gap-2">
-              <Dialog.Close className="press ghost h-[38px] rounded-full px-4 font-medium">Cancel</Dialog.Close>
-              <button type="submit" disabled={busy} className="press h-[38px] rounded-full bg-accent px-5 font-medium text-white disabled:opacity-70">
-                {busy ? "Adding…" : "Add"}
-              </button>
+              <Dialog.Close
+                disabled={phase !== "idle"}
+                // Motion owns this button's transform (it slides as the Add button resizes), so the press is whileTap, not .press.
+                render={
+                  <motion.button
+                    layout="position"
+                    whileTap={{ scale: 0.97 }}
+                    transition={{ layout: { type: "spring", duration: 0.3, bounce: 0 }, scale: { duration: 0.16, ease: easeOut } }}
+                  />
+                }
+                className="ghost h-[38px] rounded-full px-4 font-medium disabled:text-muted"
+              >
+                Cancel
+              </Dialog.Close>
+              {/* The button morphs Add, Adding, Added: its width follows the label on a spring, the labels crossfade through a blur. */}
+              <motion.button
+                layout
+                type="submit"
+                disabled={phase !== "idle"}
+                whileTap={{ scale: 0.97 }}
+                transition={{ layout: { type: "spring", duration: 0.3, bounce: 0 }, scale: { duration: 0.16, ease: easeOut } }}
+                style={{ borderRadius: 19 }}
+                className="flex h-[38px] items-center justify-center overflow-hidden bg-accent px-5 font-medium text-white"
+              >
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span
+                    key={phase}
+                    layout
+                    initial={{ opacity: 0, filter: blur(4, reduce) }}
+                    animate={{ opacity: 1, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, filter: blur(4, reduce), transition: { duration: 0.12, ease: easeOut } }}
+                    transition={{ duration: 0.2, ease: easeOut }}
+                    className="flex items-center gap-2 whitespace-nowrap"
+                  >
+                    {phase === "adding" && <Spinner />}
+                    {(phase === "added" || phase === "following") && <Check />}
+                    {BUTTON[phase]}
+                  </motion.span>
+                </AnimatePresence>
+              </motion.button>
             </div>
           </form>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+function Spinner() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden className="spin">
+      <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.5" />
+      <path d="M12.5 7A5.5 5.5 0 0 0 7 1.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function Check() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+      <path d="M2.75 7.5 5.5 10.25 11.25 4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
