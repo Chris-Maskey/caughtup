@@ -9,9 +9,9 @@ const app = defineApp({
   env: {
     AUTH_GOOGLE_CLIENT_ID: v.string(),
     AUTH_GOOGLE_CLIENT_SECRET: v.string(),
-    // Defaults in auth.ts.
-    SITE_URL: v.optional(v.string()),
-    RP_ID: v.optional(v.string()),
+    // Required everywhere, so a deploy without them fails instead of sign-in silently using localhost.
+    SITE_URL: v.string(),
+    RP_ID: v.string(),
   },
 });
 

@@ -12,11 +12,13 @@ pnpm convex   # terminal 1: local Convex backend, no account (CONVEX_AGENT_MODE=
 pnpm dev      # terminal 2: the app at http://localhost:5173
 ```
 
-The first `pnpm convex` stops and asks for the Google variables. Without real Google credentials, set placeholders once. Passkey sign-in then works, and the Google button opens Google, which rejects the placeholder client:
+The first `pnpm convex` stops until four variables are set. Without real Google credentials, set placeholders once. Passkey sign-in then works, and the Google button opens Google, which rejects the placeholder client:
 
 ```bash
 npx convex env set AUTH_GOOGLE_CLIENT_ID placeholder-not-a-real-client
 npx convex env set AUTH_GOOGLE_CLIENT_SECRET placeholder-not-a-real-secret
+npx convex env set SITE_URL http://localhost:5173
+npx convex env set RP_ID localhost
 ```
 
 Sign in with a username and a passkey, or with Google. Click "Add creator" and paste a profile link. Press `j` and `k` to move between posts, and `o` to open one.
@@ -31,10 +33,12 @@ Environment variables on the Convex deployment (`npx convex env set NAME value`)
 |---|---|---|
 | `AUTH_GOOGLE_CLIENT_ID` | Yes | The OAuth client ID from Google Cloud |
 | `AUTH_GOOGLE_CLIENT_SECRET` | Yes | The OAuth client secret from Google Cloud |
-| `SITE_URL` | Production | The frontend origin, for example `https://caughtup.example`. Default `http://localhost:5173`. Sign-in returns here, and passkeys are accepted only from this origin. |
-| `RP_ID` | Production | The frontend domain, for example `caughtup.example`. Default `localhost`. |
+| `SITE_URL` | Yes | The frontend origin: `http://localhost:5173` locally, for example `https://caughtup.vercel.app` in production. Sign-in returns here, and passkeys are accepted only from this origin. |
+| `RP_ID` | Yes | The frontend domain: `localhost` locally, for example `caughtup.vercel.app` in production. |
 
-Passkeys are bound to `RP_ID` for good. Set `RP_ID` and `SITE_URL` on the production deployment before anyone signs up there.
+All four are declared required in `convex/convex.config.ts`, so Convex refuses to delete them. Passkeys are bound to `RP_ID` for good: set `RP_ID` and `SITE_URL` on the production deployment before anyone signs up there.
+
+If a deploy fails with `allowedRedirectOrigins entry is not a valid http(s) origin: "undefined"`, `SITE_URL` is not set on that deployment.
 
 ### Google OAuth
 
