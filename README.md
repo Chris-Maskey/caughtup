@@ -12,12 +12,51 @@ pnpm convex   # terminal 1: local Convex backend, no account (CONVEX_AGENT_MODE=
 pnpm dev      # terminal 2: the app at http://localhost:5173
 ```
 
-Click "Add creator" and paste a profile link. Press `j` and `k` to move between posts, and `o` to open one.
+The first `pnpm convex` stops and asks for the Google variables. Without real Google credentials, set placeholders once. Passkey sign-in then works, and the Google button opens Google, which rejects the placeholder client:
+
+```bash
+npx convex env set AUTH_GOOGLE_CLIENT_ID placeholder-not-a-real-client
+npx convex env set AUTH_GOOGLE_CLIENT_SECRET placeholder-not-a-real-secret
+```
+
+Sign in with a username and a passkey, or with Google. Click "Add creator" and paste a profile link. Press `j` and `k` to move between posts, and `o` to open one.
+
+## Sign-in setup
+
+Sign-in uses [Convex Auth](https://docs.convex.dev/auth/convex-auth) 2.x (`convex/auth.ts`, `convex/convex.config.ts`). The deployment signs its own tokens, so there is no JWT key to generate.
+
+Environment variables on the Convex deployment (`npx convex env set NAME value`):
+
+| Variable | Needed | Value |
+|---|---|---|
+| `AUTH_GOOGLE_CLIENT_ID` | Yes | The OAuth client ID from Google Cloud |
+| `AUTH_GOOGLE_CLIENT_SECRET` | Yes | The OAuth client secret from Google Cloud |
+| `SITE_URL` | Production | The frontend origin, for example `https://curatedfeed.example`. Default `http://localhost:5173`. Sign-in returns here, and passkeys are accepted only from this origin. |
+| `RP_ID` | Production | The frontend domain, for example `curatedfeed.example`. Default `localhost`. |
+
+Passkeys are bound to `RP_ID` for good. Set `RP_ID` and `SITE_URL` on the production deployment before anyone signs up there.
+
+### Google OAuth
+
+1. Get the deployment's site URL: `npx convex env get CONVEX_SITE_URL`. For the local backend it is `http://127.0.0.1:3211`; for a cloud deployment it looks like `https://happy-animal-123.convex.site`.
+2. In [Google Cloud Console](https://console.cloud.google.com/), choose or create a project. Under **Google Auth Platform**, set up the consent screen (app name, support email; audience **External**), and add yourself as a test user while the app is in testing.
+3. Under **Clients**, create an OAuth client of type **Web application**. Add this **Authorized redirect URI**: `<CONVEX_SITE_URL>/oauth/google/callback`, for example `https://happy-animal-123.convex.site/oauth/google/callback`. Add one URI for each deployment that offers Google sign-in. JavaScript origins are not needed: the callback runs on the Convex site, not on the frontend.
+4. Copy the client ID and secret into the deployment, then point it at your frontend:
+
+```bash
+npx convex env set AUTH_GOOGLE_CLIENT_ID <client id>
+npx convex env set AUTH_GOOGLE_CLIENT_SECRET <client secret>
+npx convex env set SITE_URL https://curatedfeed.example
+npx convex env set RP_ID curatedfeed.example
+```
+
+Never commit the secret. It lives only in the Convex deployment's environment.
 
 ## Checks
 
 ```bash
-pnpm test          # parser and feed-link finder, against saved real feeds in fixtures/
+pnpm test          # parser, feed-link finder and URL check (test/feed.test.ts); sign-in rules,
+                   # per-user isolation, shared creators, purge and cap with convex-test (test/subscriptions.test.ts)
 pnpm typecheck     # app and Convex functions
 pnpm build         # production build
 scripts/e2e.sh     # needs `pnpm convex` running: adds 4 creators, refetches, checks for duplicates and order
@@ -41,6 +80,6 @@ A cron runs every minute and fetches due sources: every 15 minutes if the source
 ## Out of scope
 
 - X, Instagram, Threads, TikTok, Reddit, LinkedIn: no free, usable API. No scrapers, no paid APIs.
-- Login and more than one user. The app uses one fixed user id (`USER_ID` in `convex/creators.ts`). The `subscriptions` table is keyed by `userId`, so login changes only that constant.
+- Linking a Google account and a passkey account that belong to one person, and managing passkeys (add, rename, remove).
 - A mobile app, YouTube push updates (WebSub), one creator with several accounts, and per-creator rules.
 - Deleting a post when the source deletes it. A feed lists only recent items, so a missing item does not prove it was deleted.

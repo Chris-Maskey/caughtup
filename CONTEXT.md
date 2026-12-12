@@ -8,6 +8,7 @@ A web app where you pick specific creators and see only their posts, newest firs
 - Free data sources only. No paid APIs, no scrapers.
 - No Instagram and no X in v1.
 - v1 has one user and no login.
+- 2026-12-12: before going live, each user signs in and has their own follows. Convex Auth with Google and passkeys (ADR 0002). Creators, sources and posts stay shared.
 
 ## Sources
 
@@ -35,21 +36,32 @@ Stack: pnpm, Vite, React, TypeScript, Tailwind, Convex. Use `fast-xml-parser` to
 
 Tables:
 
+- `users`: `{ name?, email? }`. Convex Auth adds one row for each account. Google fills the name and email; a passkey account's username stays in Convex Auth's username component.
 - `creators`: `{ name, avatarUrl? }`. Shared by all users.
 - `sources`: `{ creatorId, platform: "youtube" | "bluesky" | "mastodon" | "rss", profileUrl, feedUrl, etag?, lastModified?, nextFetchAt, lastFetchedAt?, lastPostAt?, failures, lastError? }`. Unique on the normalized `feedUrl`. Index on `nextFetchAt`.
 - `posts`: `{ sourceId, creatorId, platform, externalId, url, title, text?, thumbnailUrl?, publishedAt }`. Unique on `(sourceId, externalId)`. Index on `(creatorId, publishedAt)`.
-- `subscriptions`: `{ userId, creatorId }`. Index on `userId` and on `creatorId`. In v1, `userId` is one fixed value. When login is added, nothing else changes.
+- `subscriptions`: `{ userId: Id<"users">, creatorId }`. Index on `(userId, creatorId)` and on `creatorId`. The only per-user table.
 
 There is no feed table. To build the feed, read the newest N posts of each creator the user follows, merge them and sort by `publishedAt`. This keeps the cost of a read in proportion to the number of creators one user follows. It does not grow with the total number of users or posts.
 
 Fetching:
 
+- A pasted URL is fetched on the server, so it is checked first (`isPublicHttpUrl` in `convex/lib/feed.ts`): only http and https, no `localhost`, and no IP literal in a private, loopback, link-local or unspecified range. Redirects are followed one hop at a time and each hop is checked again. A body over 5 MB is refused, and each request times out after 20 seconds. A public name that resolves to a private address still passes, because Convex functions cannot look up DNS.
 - `addCreator(url)` resolves the feed URL. If a source with that URL already exists, the user subscribes to it. If not, the app fetches it once and saves the creator, the source and the posts.
 - A cron runs every minute. It takes a limited batch of sources whose `nextFetchAt` has passed and schedules one fetch for each.
 - Each fetch sends `If-None-Match` and `If-Modified-Since`. It saves posts with an insert-or-update on `(sourceId, externalId)`, so a retry or a repeated fetch makes no duplicates.
 - After a fetch, the app sets `nextFetchAt` and adds a small random offset so fetches do not all run at the same time.
 
 Store only a link to each post plus its title, a short text and a thumbnail. Never copy media. Delete a post when the source deletes it.
+
+## Auth
+
+Convex Auth 2.x runs as components in the deployment (`convex/convex.config.ts`): the core, Google, passkey and username. `convex/auth.ts` sets up the two methods, and `convex/users.ts` creates the `users` row. The deployment signs its own access tokens, so there is no signing key to manage.
+
+- **Methods.** Google OAuth, and username plus passkey. The passkey flow has one username field: a new username creates the account and a passkey, and an existing one asks for its passkey. The browser also offers saved passkeys in that field.
+- **Who is calling.** Every public function that touches follows calls `getAuthUserId`. Signed out, `creators.list`, `posts.feed` and `posts.summary` return empty results and `users.me` returns null. `creators.add` and `creators.remove` throw a `ConvexError`. `add` checks the caller before it fetches anything. Internal functions (fetch, dispatch, prune, purge) do not check, because only the server can call them.
+- **Isolation.** A feed filter can only narrow the caller's own follows. `remove` deletes only the caller's subscription. When the last subscription to a creator goes, `creators.purge` deletes its posts 500 at a time, then its sources and the creator, and stops if anyone follows it again meanwhile.
+- **Settings.** `SITE_URL` (frontend origin, default `http://localhost:5173`) and `RP_ID` (passkey domain, default `localhost`). Passkeys are bound to `RP_ID` for good, so set both on production before anyone signs up. `AUTH_GOOGLE_CLIENT_ID` and `AUTH_GOOGLE_CLIENT_SECRET` are required; the Google redirect URI is `<CONVEX_SITE_URL>/oauth/google/callback`.
 
 ## Scale and maintenance
 
@@ -62,7 +74,7 @@ Scale:
 - **Limit requests to each host.** One server sends all the requests to youtube.com and bsky.app. Cap how many requests run at the same time for each host, so the hosts do not block it. Their rate limits are not known.
 - **Use push where it exists.** YouTube can push new uploads through WebSub. This removes most YouTube polling. Add it when polling cost becomes a problem.
 - **Keep the posts table bounded.** A daily cron deletes posts older than 90 days. The feed shows recent posts only, and YouTube requires a refresh of stored data every 30 days.
-- **Limit what users can do.** A user can follow at most 200 creators. This puts an upper limit on the cost of each feed read and keeps each read inside Convex's per-function limits.
+- **Limit what users can do.** Each user can follow at most 200 creators. This puts an upper limit on the cost of each feed read and keeps each read inside Convex's per-function limits.
 - **When to change the design.** If follow counts grow far past 200, or feed reads become slow, add a feed table that is filled when a post arrives. Do this only after a measurement shows the need.
 
 Maintenance:
@@ -77,10 +89,11 @@ Maintenance:
 
 ## v1 scope
 
+- Sign in with Google or a passkey. Each user has their own follows.
 - Paste a creator's profile URL to follow them.
 - See the creators you follow, each with a platform badge and an error badge if their feed fails. Remove any of them.
 - Read one merged feed: filter by creator, load more posts, reach the "You're all caught up" end state.
-- Checks: one vitest file for the parser and the feed-link finder, a type check and build, and an end-to-end run against local Convex.
+- Checks: vitest for the parser, the feed-link finder and the URL check (`test/feed.test.ts`); convex-test for sign-in rules, isolation between users, shared creators, the purge and the cap (`test/subscriptions.test.ts`); a type check and build; and an end-to-end run against local Convex.
 
 ## UI and design
 
@@ -93,6 +106,8 @@ For UI work, use these skills: `/emil-design-eng` (polish and interactions), `/d
 - **Type:** Instrument Sans at weights 400, 500 and 600. Body text is 14px, and the creator panel title is 14/600. Use tabular figures for all counts and times. Use sentence case and no letter-spaced capitals.
 - **Colour:** the ground is `#ffffff`, the panels are `#f9f9f9`, the text is `#1f201d` and the muted text is `#636361`. The one accent, teal `#1b6e66`, is on less than 2% of the screen, and only on the main action and on unread markers. Red `#b42318` is only for a failing feed.
 - **Surfaces:** each layer is one tone step off white. Cards have a 22px radius, and controls and the main button are fully round. Nothing at rest has a shadow. The only things that float are the "N new posts" pill, menus and the dialog.
+- **Signed out:** the same layout. The `h1` is the product's promise in the greeting style, "Only the creators you pick, newest first, until you're all caught up." Below it, a panel with "Continue with Google" and the passkey form (the one teal button), and a panel listing what can be followed. The states are a pending label with a spinner, errors under the control (`role="alert"`), and a sentence in place of the passkey form when the browser has no WebAuthn. While the session is checked, a flat bar holds the greeting's place.
+- **Account:** a neutral disc with the user's initials, right of "Add creator". Its base-ui menu shows the name and email, then "Sign out".
 - **What only this product has:** the "You're all caught up" end of the feed, built from real data, for example "That's everything from your 14 creators since Tuesday." This is the product's promise. It is the one element only this product has.
 - **Creator identity:** each creator gets a stable pale tint from their name, shown on their avatar fallback. Platform badges are small and neutral.
 - **Not used:** count tiles or statistics nobody needs, gradients, glass, icons in tinted squares, a grey tray around every card, monospace text, small labels above headings, and fake data.
@@ -138,7 +153,7 @@ Use plain CSS for hover, press, image fades, menus, the dialog and the caught-up
 
 ## Later
 
-Login and accounts. One creator with several platform accounts, with cross-posts shown once. Rules per creator, such as no Shorts and no reposts. YouTube push updates (WebSub). Threads. X or Instagram, only if paid access becomes acceptable.
+Linking a Google account and a passkey account that belong to one person. Passkey management (add, rename, remove). One creator with several platform accounts, with cross-posts shown once. Rules per creator, such as no Shorts and no reposts. YouTube push updates (WebSub). Threads. X or Instagram, only if paid access becomes acceptable.
 
 ## Market
 
