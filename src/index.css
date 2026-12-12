@@ -1,0 +1,162 @@
+@import "tailwindcss";
+
+/* Editorial greeting, seed 506253380 (.taste-skill/direction.json). */
+@theme {
+  --color-ground: #ffffff;
+  --color-surface: #f9f9f9;
+  --color-hover: #f3f3f3;
+  --color-active: #eeeeee;
+  --color-border: #eaeaea;
+  --color-control: #d9d9d6;
+  --color-ink: #1f201d;
+  --color-muted: #636361;
+  --color-accent: #1b6e66;
+  --color-negative: #b42318;
+  --color-pill: #f3f3f3;
+  --color-pill-ink: #3d3d3a;
+  --color-pill-negative: #fdecea;
+  --color-pill-negative-ink: #7a1d14;
+  --radius-card: 22px;
+  --font-sans: "Instrument Sans", Inter, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+html {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Every press: scale(0.97), 160ms. */
+.press {
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 150ms ease;
+}
+.press:active {
+  transform: scale(0.97);
+}
+
+/* Card hover: background only, and only with a real pointer. */
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    background-color: var(--color-hover);
+  }
+  .ghost:hover {
+    background-color: var(--color-active);
+  }
+}
+
+/* "N new posts": enters from above, exits faster. */
+.new-pill {
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+.new-pill[data-closing] {
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  transition-duration: 150ms;
+}
+
+/* Creator added or removed. */
+.creator-added {
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.creator-removing {
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+}
+
+/* Menus and selects grow from their trigger. */
+.popup {
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
+}
+.popup[data-starting-style],
+.popup[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+/* The dialog is not anchored, so it stays centred. */
+.dialog {
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+.dialog[data-starting-style],
+.dialog[data-ending-style] {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.97);
+}
+.backdrop {
+  transition: opacity 200ms var(--ease-out);
+}
+.backdrop[data-starting-style],
+.backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+/* The end of the feed fades in once, when it scrolls into view. */
+.caught-up {
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+.caught-up[data-visible] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press:active {
+    transform: none;
+  }
+  .new-pill,
+  .new-pill[data-closing] {
+    @starting-style {
+      transform: translate(-50%, 0);
+    }
+    transform: translate(-50%, 0);
+  }
+  .creator-added {
+    @starting-style {
+      transform: none;
+    }
+  }
+  .popup[data-starting-style],
+  .popup[data-ending-style] {
+    transform: none;
+  }
+  .dialog[data-starting-style],
+  .dialog[data-ending-style] {
+    transform: translate(-50%, -50%);
+  }
+}
