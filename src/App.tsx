@@ -3,8 +3,8 @@ import { Select } from "@base-ui/react/select";
 import NumberFlow from "@number-flow/react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
-import { motion, useReducedMotion } from "motion/react";
-import { Fragment, useEffect, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -23,6 +23,11 @@ export function App() {
   // Posts newer than the last visit are "new". First visit: the last day.
   const [seenAt] = useState(() => Number(localStorage.getItem(SEEN_KEY)) || now - DAY);
   const [filter, setFilter] = useState<Id<"creators"> | null>(null);
+  // The feed swaps to a new filter once that filter's posts have loaded, so the crossfade never passes through a skeleton.
+  const [shown, setShown] = useState(filter);
+  const next = useQuery(api.posts.feed, filter ? { creatorId: filter } : {});
+  const feedRef = useRef<HTMLElement>(null);
+  const reduce = useReducedMotion();
   const [anchor, setAnchor] = useState<number>();
   const [adding, setAdding] = useState(false);
   const [justAdded, setJustAdded] = useState<Id<"creators">>();
@@ -33,6 +38,14 @@ export function App() {
     addEventListener("pagehide", save);
     return () => removeEventListener("pagehide", save);
   }, []);
+
+  useEffect(() => {
+    if (next === undefined || filter === shown) return;
+    // A shorter list would leave the reader below its end: bring the top of the feed back into view first.
+    const top = feedRef.current!.getBoundingClientRect().top;
+    if (top < 0) window.scrollBy({ top: top - 80 });
+    setShown(filter);
+  }, [next, filter, shown]);
 
   useKeyboardNavigation(adding);
 
@@ -67,7 +80,7 @@ export function App() {
       <main className="mx-auto max-w-[1140px] px-5 pb-24">
         <Greeting creators={creators} seenAt={seenAt} now={now} />
         <div className="mt-8 grid grid-cols-1 gap-4 lg:mt-[50px] lg:grid-cols-12">
-          <section aria-labelledby="feed-title" className="lg:col-span-8">
+          <section ref={feedRef} aria-labelledby="feed-title" className="lg:col-span-8">
             <div className="mb-4 flex h-[38px] items-center justify-between gap-4">
               <h2 id="feed-title" className="font-semibold">
                 Latest posts
@@ -76,16 +89,28 @@ export function App() {
             </div>
             <FeedBoundary>
               {creators === undefined ? null : (
-                <Feed
-                  key={filter ?? "all"}
-                  creators={creators}
-                  filter={filter}
-                  anchor={anchor}
-                  setAnchor={setAnchor}
-                  seenAt={seenAt}
-                  now={now}
-                  onAdd={() => setAdding(true)}
-                />
+                // popLayout lifts the old list out of the flow, so the two lists crossfade in place.
+                <div className="relative">
+                  <AnimatePresence initial={false} mode="popLayout">
+                    <motion.div
+                      key={shown ?? "all"}
+                      initial={{ opacity: 0, filter: blur(2, reduce) }}
+                      animate={{ opacity: 1, filter: "blur(0px)" }}
+                      exit={{ opacity: 0, filter: blur(2, reduce) }}
+                      transition={{ duration: 0.18, ease: easeOut }}
+                    >
+                      <Feed
+                        creators={creators}
+                        filter={shown}
+                        anchor={anchor}
+                        setAnchor={setAnchor}
+                        seenAt={seenAt}
+                        now={now}
+                        onAdd={() => setAdding(true)}
+                      />
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
               )}
             </FeedBoundary>
           </section>
