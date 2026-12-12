@@ -180,23 +180,28 @@ function Tail({ cursor, lastPost, onMore, creators, filter, now }: Props & { cur
   return <CaughtUp text={`That's everything from ${who}${lastPost ? ` ${since(lastPost.publishedAt, now)}` : ""}.`} />;
 }
 
+const CAUGHT_UP_KEY = "curatedfeed:caughtUp";
+
+// The product's promise. The first time it scrolls into view in a session the check draws itself; after that it rests.
 function CaughtUp({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => sessionStorage.getItem(CAUGHT_UP_KEY) !== null);
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    if (visible) return;
     const io = new IntersectionObserver(([e]) => {
-      if (e?.isIntersecting) {
-        setVisible(true);
-        io.disconnect();
-      }
+      if (!e?.isIntersecting) return;
+      sessionStorage.setItem(CAUGHT_UP_KEY, "1");
+      setVisible(true);
+      io.disconnect();
     });
-    io.observe(el);
+    io.observe(ref.current!);
     return () => io.disconnect();
-  }, []);
+  }, [visible]);
   return (
     <div ref={ref} data-visible={visible || undefined} className="caught-up mt-4 rounded-card bg-surface px-5 py-10 text-center">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden className="mx-auto mb-3">
+        <path d="M6 14.5 11.5 20 22 8.5" pathLength={1} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
       <h3 className="text-[16px] font-semibold leading-6">You're all caught up</h3>
       <p className="mt-1 text-muted">{text}</p>
     </div>

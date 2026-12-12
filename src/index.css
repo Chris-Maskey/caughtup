@@ -121,16 +121,33 @@ html {
   }
 }
 
-/* The end of the feed fades in once, when it scrolls into view. */
-.caught-up {
-  opacity: 0;
-  transition: opacity 300ms ease;
+/* The end of the feed, once a session: the check draws, then the words fade in. */
+.caught-up path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 500ms var(--ease-in-out);
 }
-.caught-up[data-visible] {
+.caught-up :is(h3, p) {
+  opacity: 0;
+  transition: opacity 300ms var(--ease-out) 200ms;
+}
+.caught-up[data-visible] path {
+  stroke-dashoffset: 0;
+}
+.caught-up[data-visible] :is(h3, p) {
   opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* The check fades in whole instead of drawing. */
+  .caught-up path {
+    stroke-dashoffset: 0;
+    opacity: 0;
+    transition: opacity 300ms var(--ease-out);
+  }
+  .caught-up[data-visible] path {
+    opacity: 1;
+  }
   .press:active,
   .card:hover .thumb {
     transform: none;
