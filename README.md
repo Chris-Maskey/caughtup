@@ -1,0 +1,46 @@
+# Curated Feed
+
+Follow specific creators and read only their posts, newest first, in one feed that ends at "You're all caught up". No algorithm, no suggestions, no ads. Design notes are in `CONTEXT.md`.
+
+## Run it
+
+Needs Node 22+ and pnpm.
+
+```bash
+pnpm install
+pnpm convex   # terminal 1: local Convex backend, no account (CONVEX_AGENT_MODE=anonymous convex dev)
+pnpm dev      # terminal 2: the app at http://localhost:5173
+```
+
+Click "Add creator" and paste a profile link. Press `j` and `k` to move between posts, and `o` to open one.
+
+## Checks
+
+```bash
+pnpm test          # parser and feed-link finder, against saved real feeds in fixtures/
+pnpm typecheck     # app and Convex functions
+pnpm build         # production build
+scripts/e2e.sh     # needs `pnpm convex` running: adds 4 creators, refetches, checks for duplicates and order
+```
+
+## Supported
+
+Any page that links its feed with `<link rel="alternate" type="application/rss+xml">` (or `atom+xml`), or a direct RSS or Atom URL:
+
+| Platform | Paste | Notes |
+|---|---|---|
+| YouTube | `youtube.com/@handle` | Last 15 videos |
+| Bluesky | `bsky.app/profile/handle` | Text only, no images |
+| Mastodon | `instance/@user` | |
+| Substack, blogs, podcasts | the site URL or its feed URL | |
+
+The platform only picks the badge (`convex/lib/platforms.ts`). Every source goes through the same path: find the feed link, fetch it with `If-None-Match` and `If-Modified-Since`, parse it in `convex/lib/feed.ts` (pure, no Convex code), and upsert posts on `(sourceId, externalId)`.
+
+A cron runs every minute and fetches due sources: every 15 minutes if the source posted in the last day, every hour if in the last week, otherwise every 6 hours. It backs off after errors and stops after 10 failures in a row. A creator whose feed fails shows a "Feed failing" badge. `npx convex run sources:failing` lists failing sources. A daily cron deletes posts older than 90 days.
+
+## Out of scope
+
+- X, Instagram, Threads, TikTok, Reddit, LinkedIn: no free, usable API. No scrapers, no paid APIs.
+- Login and more than one user. The app uses one fixed user id (`USER_ID` in `convex/creators.ts`). The `subscriptions` table is keyed by `userId`, so login changes only that constant.
+- A mobile app, YouTube push updates (WebSub), one creator with several accounts, and per-creator rules.
+- Deleting a post when the source deletes it. A feed lists only recent items, so a missing item does not prove it was deleted.
