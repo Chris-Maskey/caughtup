@@ -1,0 +1,7 @@
+.env.local
+.convex/
+node_modules/
+dist/
+*.tsbuildinfo
+.taste-skill/*
+!.taste-skill/direction.json
