@@ -9,7 +9,7 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { Avatar, Badge, type Creator } from "./Creators";
 import { plural, postTime, since } from "./format";
-import { easeOut } from "./motion";
+import { easeOut, spring } from "./motion";
 
 type Page = FunctionReturnType<typeof api.posts.feed>;
 type Post = Page["posts"][number];
@@ -30,28 +30,37 @@ export function Feed(props: Props) {
   const { creators, filter, anchor, setAnchor } = props;
   const live = useQuery(api.posts.feed, filter ? { creatorId: filter } : {});
   const [cursors, setCursors] = useState<Cursor[]>([]);
+  // Posts the reader asked to see from the pill. Their cards start measuring first, then the posts go in above them.
+  const [arriving, setArriving] = useState<Set<Id<"posts">>>();
 
   useEffect(() => {
     if (anchor === undefined && live?.posts.length) setAnchor(live.posts[0]!.publishedAt);
   }, [anchor, live, setAnchor]);
 
+  useEffect(() => {
+    if (!arriving) return;
+    setAnchor(undefined);
+    const done = setTimeout(() => setArriving(undefined), 600);
+    return () => clearTimeout(done);
+  }, [arriving, setAnchor]);
+
   if (creators.length === 0) return <EmptyFeed onAdd={props.onAdd} />;
   if (live === undefined) return <Skeleton />;
 
-  const fresh = anchor === undefined ? 0 : live.posts.filter((p) => p.publishedAt > anchor).length;
+  const fresh = anchor === undefined ? [] : live.posts.filter((p) => p.publishedAt > anchor);
   const first = anchor === undefined ? live.posts : live.posts.filter((p) => p.publishedAt <= anchor);
   const more = (c: Cursor) => setCursors((cs) => [...cs, c]);
 
   return (
     <>
       <NewPill
-        count={fresh}
+        count={fresh.length}
         onShow={() => {
-          setAnchor(undefined);
           window.scrollTo({ top: 0 });
+          setArriving(new Set(fresh.map((p) => p._id)));
         }}
       />
-      <Posts posts={first} {...props} />
+      <Posts posts={first} arriving={arriving} {...props} />
       {cursors.map((cursor, i) => (
         <LaterPage key={cursor.id} cursor={cursor} last={i === cursors.length - 1} onMore={more} {...props} />
       ))}
@@ -71,13 +80,27 @@ function LaterPage({ cursor, last, onMore, ...props }: Props & { cursor: Cursor;
   );
 }
 
-function Posts({ posts, creators, seenAt, now }: Props & { posts: Post[] }) {
+function Posts({ posts, arriving, creators, seenAt, now }: Props & { posts: Post[]; arriving?: Set<Id<"posts">> }) {
   const byId = new Map(creators.map((c) => [c._id, c]));
   return (
     <ol className="flex flex-col gap-4">
       {posts.map((p) => {
         const creator = byId.get(p.creatorId);
-        return creator && <PostCard key={p._id} post={p} creator={creator} unread={p.publishedAt > seenAt} now={now} />;
+        return (
+          creator && (
+            // Cards move only while posts the reader asked for arrive; reading and paging never animate.
+            <motion.li
+              key={p._id}
+              layout={arriving ? "position" : false}
+              initial={arriving?.has(p._id) ? { opacity: 0, y: -8 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              // The fade waits a beat so the cards below have mostly cleared its space.
+              transition={{ default: { duration: 0.25, ease: easeOut, delay: 0.1 }, layout: spring }}
+            >
+              <PostCard post={p} creator={creator} unread={p.publishedAt > seenAt} now={now} />
+            </motion.li>
+          )
+        );
       })}
     </ol>
   );
@@ -85,7 +108,7 @@ function Posts({ posts, creators, seenAt, now }: Props & { posts: Post[] }) {
 
 function PostCard({ post, creator, unread, now }: { post: Post; creator: Creator; unread: boolean; now: number }) {
   return (
-    <li>
+    <>
       <a
         data-post
         href={post.url}
@@ -123,7 +146,7 @@ function PostCard({ post, creator, unread, now }: { post: Post; creator: Creator
           )}
         </div>
       </a>
-    </li>
+    </>
   );
 }
 
