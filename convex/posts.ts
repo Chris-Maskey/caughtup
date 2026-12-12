@@ -1,12 +1,15 @@
+import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
-import { USER_ID } from "./creators";
 
 const PAGE = 30;
 
+// Signed out, nobody is followed, so the feed and the summary are empty.
 async function followedIds(ctx: QueryCtx): Promise<Id<"creators">[]> {
-  const subs = await ctx.db.query("subscriptions").withIndex("by_user", (q) => q.eq("userId", USER_ID)).collect();
+  const userId = await getAuthUserId(ctx);
+  if (!userId) return [];
+  const subs = await ctx.db.query("subscriptions").withIndex("by_user", (q) => q.eq("userId", userId)).collect();
   return subs.map((s) => s.creatorId);
 }
 
@@ -17,7 +20,8 @@ export const feed = query({
     cursor: v.optional(v.object({ publishedAt: v.number(), id: v.id("posts") })),
   },
   handler: async (ctx, { creatorId, cursor }) => {
-    const ids = creatorId ? [creatorId] : await followedIds(ctx);
+    // A filter narrows the caller's own follows; it cannot reach a creator they do not follow.
+    const ids = (await followedIds(ctx)).filter((id) => !creatorId || id === creatorId);
     const perCreator = await Promise.all(
       ids.map((id) =>
         ctx.db

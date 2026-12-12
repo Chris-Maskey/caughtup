@@ -3,6 +3,8 @@ import { v } from "convex/values";
 import { platform } from "./lib/platforms";
 
 export default defineSchema({
+  // Filled from the Google profile at sign-up; a passkey account's username lives in the username component.
+  users: defineTable({ name: v.optional(v.string()), email: v.optional(v.string()) }),
   creators: defineTable({ name: v.string(), avatarUrl: v.optional(v.string()) }),
   sources: defineTable({
     creatorId: v.id("creators"),
@@ -34,7 +36,7 @@ export default defineSchema({
     .index("by_source_external", ["sourceId", "externalId"])
     .index("by_creator_published", ["creatorId", "publishedAt"])
     .index("by_published", ["publishedAt"]),
-  subscriptions: defineTable({ userId: v.string(), creatorId: v.id("creators") })
+  subscriptions: defineTable({ userId: v.id("users"), creatorId: v.id("creators") })
     .index("by_user", ["userId", "creatorId"])
     .index("by_creator", ["creatorId"]),
 });
