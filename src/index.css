@@ -63,22 +63,6 @@ html {
   }
 }
 
-/* "N new posts": enters from above, exits faster. */
-.new-pill {
-  transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
-  @starting-style {
-    opacity: 0;
-    transform: translate(-50%, -8px);
-  }
-}
-.new-pill[data-closing] {
-  opacity: 0;
-  transform: translate(-50%, -8px);
-  transition-duration: 150ms;
-}
-
 /* Creator added or removed. */
 .creator-added {
   transition:
@@ -138,13 +122,6 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .press:active {
     transform: none;
-  }
-  .new-pill,
-  .new-pill[data-closing] {
-    @starting-style {
-      transform: translate(-50%, 0);
-    }
-    transform: translate(-50%, 0);
   }
   .creator-added {
     @starting-style {

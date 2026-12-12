@@ -1,4 +1,5 @@
 import { ConvexProvider, ConvexReactClient } from "convex/react";
+import { MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
@@ -10,7 +11,10 @@ const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ConvexProvider client={convex}>
-      <App />
+      {/* Under reduced motion, Motion skips travel, scale and layout moves; opacity still fades. */}
+      <MotionConfig reducedMotion="user">
+        <App />
+      </MotionConfig>
       <Toaster />
     </ConvexProvider>
   </StrictMode>,

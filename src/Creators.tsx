@@ -1,4 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
+import NumberFlow from "@number-flow/react";
 import clsx from "clsx";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
@@ -59,7 +60,9 @@ export function Creators({ creators, filter, setFilter, justAdded, removing, onR
         <h2 id="creators-title" className="font-semibold">
           Your creators
         </h2>
-        <span className="num text-muted">{creators.length} of 200</span>
+        <span className="num text-muted">
+          <NumberFlow value={creators.length} /> of 200
+        </span>
       </div>
       {creators.length === 0 ? (
         <p className="mt-3 text-muted">Nobody yet. Paste a profile link to follow someone.</p>

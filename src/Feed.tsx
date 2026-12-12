@@ -1,11 +1,15 @@
+import NumberFlow from "@number-flow/react";
 import clsx from "clsx";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { AnimatePresence, motion } from "motion/react";
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { Avatar, Badge, type Creator } from "./Creators";
 import { plural, postTime, since } from "./format";
+import { easeOut } from "./motion";
 
 type Page = FunctionReturnType<typeof api.posts.feed>;
 type Post = Page["posts"][number];
@@ -162,24 +166,32 @@ function CaughtUp({ text }: { text: string }) {
   );
 }
 
+// Portalled: an ancestor's filter or transform would pin a fixed element to that ancestor instead of the screen.
 function NewPill({ count, onShow }: { count: number; onShow: () => void }) {
-  const [closing, setClosing] = useState(false);
-  if (count === 0 && !closing) return null;
-  return (
-    <button
-      type="button"
-      data-closing={closing || undefined}
-      onClick={() => {
-        setClosing(true);
-        setTimeout(() => {
-          setClosing(false);
-          onShow();
-        }, 150);
-      }}
-      className="new-pill press num fixed left-1/2 top-16 z-20 h-[38px] -translate-x-1/2 rounded-full bg-ink px-5 font-medium text-white shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
-    >
-      {plural(count, "new post")}
-    </button>
+  return createPortal(
+    <div aria-live="polite">
+      <AnimatePresence>
+        {count > 0 && (
+          <motion.div
+            key="pill"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8, transition: { duration: 0.15, ease: easeOut } }}
+            transition={{ duration: 0.2, ease: easeOut }}
+            className="fixed left-1/2 top-14 z-20 -translate-x-1/2 lg:top-[76px]"
+          >
+            <button
+              type="button"
+              onClick={onShow}
+              className="press num h-[38px] rounded-full bg-ink px-5 font-medium text-white shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
+            >
+              <NumberFlow value={count} /> {count === 1 ? "new post" : "new posts"}
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>,
+    document.body,
   );
 }
 
