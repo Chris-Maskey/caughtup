@@ -94,3 +94,47 @@ describe("nextFetchDelay", () => {
     expect(nextFetchDelay(now, 10, now)).toBe(Infinity);
   });
 });
+
+describe("YouTube card text", () => {
+  const video = (description: string) =>
+    parseFeed(`<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">
+<title>Channel</title><entry><id>yt:video:abc</id><yt:videoId>abc</yt:videoId><title>A video</title>
+<link rel="alternate" href="https://www.youtube.com/watch?v=abc"/><published>2026-12-11T10:00:00+00:00</published>
+<media:group><media:description>${description}</media:description></media:group></entry></feed>`).posts[0]!;
+
+  it("keeps the summary and drops the sponsor read and its link", () => {
+    expect(
+      video("GPT 6.3 is actually insane.\nAnd I can't believe I'm saying it but OpenAI is back.\nThanks to WorkOS for sponsoring! Check them out here: https://soydev.link/workos").text,
+    ).toBe("GPT 6.3 is actually insane.\nAnd I can't believe I'm saying it but OpenAI is back.");
+  });
+
+  it("leaves no text when every line is promotion, so the card shows title and thumbnail", () => {
+    const post = video("🎥 Watch Side+ FREE with 3-Day Free Trial: https://SidePlus.com\n🍗 Order food NOW at: https://www.eatsides.com/\n#sidemen #challenge\n0:00 Intro");
+    expect(post.title).toBe("A video");
+    expect(post.text).toBeUndefined();
+  });
+
+  it("stops at the first divider or link label, even when no pattern matches the lines after it", () => {
+    expect(
+      video("We're back and trying to survive another 24 hours in the forest!\n✏️ SUBMIT A #SidemenSunday IDEA HERE\n------\nWhat a journey it's been").text,
+    ).toBe("We're back and trying to survive another 24 hours in the forest!");
+    expect(video("Can you trust MKBHD videos? Part 2.\n~\nPhone provided by Apple for review.").text).toBe("Can you trust MKBHD videos? Part 2.");
+  });
+
+  it("leaves a plain description alone", () => {
+    expect(video("We're back and trying to survive another 24 hours in the forest!\nThanks for watching.").text).toBe(
+      "We're back and trying to survive another 24 hours in the forest!\nThanks for watching.",
+    );
+  });
+});
+
+describe("long text", () => {
+  it("never cuts an emoji in half", () => {
+    const description = `${"a".repeat(398)}🎥 Watch now`;
+    const feed = `<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><item><guid>1</guid><link>https://example.com/1</link>
+<pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate><description>${description}</description></item></channel></rss>`;
+    const text = parseFeed(feed).posts[0]!.text!;
+    expect(text.endsWith("…")).toBe(true);
+    expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
+});

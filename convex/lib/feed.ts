@@ -87,7 +87,7 @@ function parseAtom(feed: Record<string, any>): ParsedFeed {
       externalId: text(entry["yt:videoId"]) || text(entry.id),
       url: link?.["@_href"] ?? "",
       title: text(entry.title),
-      text: plain(text(group["media:description"]) || text(entry.summary) || text(entry.content)),
+      text: plain(dropPromo(text(group["media:description"])) || text(entry.summary) || text(entry.content)),
       thumbnailUrl: group["media:thumbnail"]?.[0]?.["@_url"] ?? image(entry),
       publishedAt: Date.parse(text(entry.published) || text(entry.updated)),
     });
@@ -157,13 +157,27 @@ function str(node: unknown): string | undefined {
   return text(node) || undefined;
 }
 
+// YouTube descriptions open with the summary, then links, sponsor reads, dividers and chapters.
+// Keep the lines before the first of those: that also drops link labels like "SUBMIT AN IDEA HERE".
+// shortcut: an unlinked sponsor read inside the summary ("brought to you by…") stays; extend PROMO when real cards show one.
+const PROMO =
+  /https?:\/\/|www\.|\bsponsor|\bthanks to .+ for\b|\buse code\b|\d+% off|\baffiliate|\bsubscribe\b|\bsub to\b|\bfollow (me|us)\b|#ad\b|\bhere\s*:?\s*$|^\s*(#\w+\s*)+$|^\s*\(?\d{1,2}:\d{2}|^[\s\p{P}\p{S}]+$/iu;
+
+function dropPromo(description: string): string {
+  const lines = description.split("\n");
+  const end = lines.findIndex((line) => PROMO.test(line));
+  return (end === -1 ? lines : lines.slice(0, end)).join("\n");
+}
+
 function plain(html: string): string | undefined {
   const t = decodeEntities(html.replace(/<(br|\/p|\/div|\/li)\b[^>]*>/gi, "\n").replace(/<[^>]*>/g, ""))
     .replace(/[ \t]+/g, " ")
     .replace(/\s*\n\s*/g, "\n")
     .trim();
   if (!t) return undefined;
-  return t.length > TEXT_LIMIT ? `${t.slice(0, TEXT_LIMIT - 1).trimEnd()}…` : t;
+  // Cut by code point: slicing UTF-16 can split an emoji into a lone surrogate, which Convex rejects.
+  const chars = [...t];
+  return chars.length > TEXT_LIMIT ? `${chars.slice(0, TEXT_LIMIT - 1).join("").trimEnd()}…` : t;
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
