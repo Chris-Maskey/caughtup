@@ -18,7 +18,11 @@ const DAY = 86_400_000;
 
 export function App() {
   const creators = useQuery(api.creators.list);
-  const remove = useMutation(api.creators.remove);
+  // Optimistic, so the row leaves the moment Remove is chosen; Convex puts it back if the mutation fails.
+  const remove = useMutation(api.creators.remove).withOptimisticUpdate((store, { creatorId }) => {
+    const list = store.getQuery(api.creators.list);
+    if (list) store.setQuery(api.creators.list, {}, list.filter((c) => c._id !== creatorId));
+  });
   const [now] = useState(() => Date.now());
   // Posts newer than the last visit are "new". First visit: the last day.
   const [seenAt] = useState(() => Number(localStorage.getItem(SEEN_KEY)) || now - DAY);
@@ -30,8 +34,6 @@ export function App() {
   const reduce = useReducedMotion();
   const [anchor, setAnchor] = useState<number>();
   const [adding, setAdding] = useState(false);
-  const [justAdded, setJustAdded] = useState<Id<"creators">>();
-  const [removing, setRemoving] = useState<Id<"creators">>();
 
   useEffect(() => {
     const save = () => localStorage.setItem(SEEN_KEY, String(Date.now()));
@@ -50,14 +52,11 @@ export function App() {
   useKeyboardNavigation(adding);
 
   const onRemove = (c: Creator) => {
-    setRemoving(c._id);
-    setTimeout(() => {
-      remove({ creatorId: c._id })
-        .then(() => toast(`Removed ${c.name}`))
-        .catch(() => toast.error(`Could not remove ${c.name}. Try again.`))
-        .finally(() => setRemoving(undefined));
-      if (filter === c._id) setFilter(null);
-    }, 150);
+    if (filter === c._id) setFilter(null);
+    remove({ creatorId: c._id }).then(
+      () => toast(`Removed ${c.name}`),
+      () => toast.error(`Could not remove ${c.name}. Try again.`),
+    );
   };
 
   return (
@@ -115,26 +114,14 @@ export function App() {
             </FeedBoundary>
           </section>
           <div className="lg:col-span-4">
-            {creators && (
-              <Creators
-                creators={creators}
-                filter={filter}
-                setFilter={setFilter}
-                justAdded={justAdded}
-                removing={removing}
-                onRemove={onRemove}
-              />
-            )}
+            <Creators creators={creators} filter={filter} setFilter={setFilter} onRemove={onRemove} />
           </div>
         </div>
       </main>
       <AddCreator
         open={adding}
         setOpen={setAdding}
-        onAdded={(id) => {
-          setJustAdded(id);
-          setAnchor(undefined);
-        }}
+        onAdded={() => setAnchor(undefined)}
       />
     </>
   );

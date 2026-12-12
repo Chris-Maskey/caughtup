@@ -63,21 +63,6 @@ html {
   }
 }
 
-/* Creator added or removed. */
-.creator-added {
-  transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
-  @starting-style {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-.creator-removing {
-  opacity: 0;
-  transition: opacity 150ms var(--ease-out);
-}
-
 /* Menus and selects grow from their trigger. */
 .popup {
   transform-origin: var(--transform-origin);
@@ -122,11 +107,6 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .press:active {
     transform: none;
-  }
-  .creator-added {
-    @starting-style {
-      transform: none;
-    }
   }
   .popup[data-starting-style],
   .popup[data-ending-style] {
