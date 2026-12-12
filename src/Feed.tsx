@@ -125,6 +125,15 @@ function Posts({ posts, arriving, creators, seenAt, now }: Props & { posts: Post
   );
 }
 
+// One body per kind of post, so cards of a kind share a shape whatever their text length.
+const BODY = {
+  video: "mt-1 line-clamp-2 text-muted",
+  article: "mt-1 line-clamp-3 text-muted",
+  note: "line-clamp-6",
+} as const;
+
+const kindOf = (post: Post): keyof typeof BODY => (!post.title ? "note" : post.platform === "youtube" ? "video" : "article");
+
 function PostCard({ post, creator, unread, now }: { post: Post; creator: Creator; unread: boolean; now: number }) {
   return (
     <a
@@ -148,7 +157,7 @@ function PostCard({ post, creator, unread, now }: { post: Post; creator: Creator
         <div className="min-w-0 flex-1">
           {post.title && <h3 className="line-clamp-2 text-[16px] font-semibold leading-6 text-pretty">{post.title}</h3>}
           {post.text && (
-            <p className={clsx("max-w-[68ch] whitespace-pre-line break-words", post.title ? "mt-1 line-clamp-3 text-muted" : "line-clamp-6")}>
+            <p className={clsx("max-w-[68ch] whitespace-pre-line break-words", BODY[kindOf(post)])}>
               {post.text}
             </p>
           )}
