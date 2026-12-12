@@ -1,23 +1,58 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { Menu } from "@base-ui/react/menu";
 import { Select } from "@base-ui/react/select";
+import { useAuthActions } from "@convex-dev/auth/react";
 import NumberFlow from "@number-flow/react";
 import clsx from "clsx";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import { Creators, itemClass, type Creator } from "./Creators";
+import { Creators, itemClass, Spinner, type Creator } from "./Creators";
 import { Feed, FeedBoundary } from "./Feed";
-import { partOfDay, since } from "./format";
+import { initials, partOfDay, since } from "./format";
 import { blur, easeOut } from "./motion";
+import { SignIn } from "./SignIn";
 
 const SEEN_KEY = "curatedfeed:seenAt";
 const DAY = 86_400_000;
 
 export function App() {
+  const { isLoading, isAuthenticated } = useConvexAuth();
+  if (isAuthenticated) return <Home />;
+  return (
+    <>
+      <Header />
+      {isLoading ? (
+        // Checking the session, or finishing a Google sign-in: hold the greeting's place, no shimmer.
+        <main aria-busy className="mx-auto max-w-[1140px] px-5 pt-6 lg:pt-14">
+          <div className="h-7 w-2/3 rounded-full bg-active md:h-10 lg:h-[50px]" />
+        </main>
+      ) : (
+        <SignIn />
+      )}
+    </>
+  );
+}
+
+function Header({ children }: { children?: React.ReactNode }) {
+  return (
+    <header className="sticky top-0 z-10 bg-ground">
+      <div className="mx-auto flex h-12 max-w-[1140px] items-center justify-between px-5 lg:h-16">
+        <a href="/" className="flex items-center gap-2 font-semibold">
+          <Mark />
+          Curated Feed
+        </a>
+        <div className="flex items-center gap-2">{children}</div>
+      </div>
+    </header>
+  );
+}
+
+function Home() {
   const creators = useQuery(api.creators.list);
   // Optimistic, so the row leaves the moment Remove is chosen; Convex puts it back if the mutation fails.
   const remove = useMutation(api.creators.remove).withOptimisticUpdate((store, { creatorId }) => {
@@ -64,21 +99,16 @@ export function App() {
 
   return (
     <>
-      <header className="sticky top-0 z-10 bg-ground">
-        <div className="mx-auto flex h-12 max-w-[1140px] items-center justify-between px-5 lg:h-16">
-          <a href="/" className="flex items-center gap-2 font-semibold">
-            <Mark />
-            Curated Feed
-          </a>
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="press h-[38px] rounded-full bg-accent px-4 font-medium text-white max-sm:h-9"
-          >
-            Add creator
-          </button>
-        </div>
-      </header>
+      <Header>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="press h-[38px] rounded-full bg-accent px-4 font-medium text-white max-sm:h-9"
+        >
+          Add creator
+        </button>
+        <Account />
+      </Header>
       <main className="mx-auto max-w-[1140px] px-5 pb-24">
         <Greeting creators={creators} seenAt={seenAt} now={now} />
         <div className="mt-8 grid grid-cols-1 gap-4 lg:mt-[50px] lg:grid-cols-12">
@@ -132,6 +162,37 @@ export function App() {
         onSettled={() => setHeld(undefined)}
       />
     </>
+  );
+}
+
+// Who is signed in, and the way out. The menu grows from its trigger (.popup); nothing else moves.
+function Account() {
+  const me = useQuery(api.users.me);
+  const { signOut } = useAuthActions();
+  const name = me?.name ?? "";
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        aria-label="Account"
+        className="press flex size-[38px] items-center justify-center rounded-full bg-active text-[13px] font-semibold max-sm:size-9"
+      >
+        {name && initials(name)}
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={4} className="z-30">
+          <Menu.Popup className="popup min-w-56 max-w-72 rounded-2xl bg-ground p-1 shadow-[0_8px_24px_rgba(0,0,0,0.12)] outline-none">
+            <div className="px-3 py-2">
+              <p className="truncate font-semibold">{name}</p>
+              {me?.email && <p className="truncate text-muted">{me.email}</p>}
+            </div>
+            <Menu.Separator className="mx-3 my-1 h-px bg-border" />
+            <Menu.Item className={itemClass} onClick={() => void signOut()}>
+              Sign out
+            </Menu.Item>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 
@@ -366,15 +427,6 @@ function AddCreator({ open, setOpen, onStart, onAdded, onSettled }: {
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
-  );
-}
-
-function Spinner() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden className="spin">
-      <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.5" />
-      <path d="M12.5 7A5.5 5.5 0 0 0 7 1.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
   );
 }
 

@@ -182,4 +182,13 @@ function CreatorRow({ creator: c, selected, setFilter, onRemove }: { creator: Cr
   );
 }
 
+export function Spinner() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden className="spin">
+      <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.5" />
+      <path d="M12.5 7A5.5 5.5 0 0 0 7 1.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export const itemClass = "flex h-9 cursor-default items-center rounded-xl px-3 outline-none select-none data-[highlighted]:bg-hover";
