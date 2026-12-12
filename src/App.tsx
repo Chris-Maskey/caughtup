@@ -90,30 +90,28 @@ export function App() {
               {creators && creators.length > 0 && <Filter creators={creators} filter={filter} setFilter={setFilter} />}
             </div>
             <FeedBoundary>
-              {creators === undefined ? null : (
-                // popLayout lifts the old list out of the flow, so the two lists crossfade in place.
-                <div className="relative">
-                  <AnimatePresence initial={false} mode="popLayout">
-                    <motion.div
-                      key={shown ?? "all"}
-                      initial={{ opacity: 0, filter: blur(2, reduce) }}
-                      animate={{ opacity: 1, filter: "blur(0px)" }}
-                      exit={{ opacity: 0, filter: blur(2, reduce) }}
-                      transition={{ duration: 0.18, ease: easeOut }}
-                    >
-                      <Feed
-                        creators={creators}
-                        filter={shown}
-                        anchor={anchor}
-                        setAnchor={setAnchor}
-                        seenAt={seenAt}
-                        now={now}
-                        onAdd={() => setAdding(true)}
-                      />
-                    </motion.div>
-                  </AnimatePresence>
-                </div>
-              )}
+              {/* popLayout lifts the old list out of the flow, so the two lists crossfade in place. */}
+              <div className="relative">
+                <AnimatePresence initial={false} mode="popLayout">
+                  <motion.div
+                    key={shown ?? "all"}
+                    initial={{ opacity: 0, filter: blur(2, reduce) }}
+                    animate={{ opacity: 1, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, filter: blur(2, reduce) }}
+                    transition={{ duration: 0.18, ease: easeOut }}
+                  >
+                    <Feed
+                      creators={creators}
+                      filter={shown}
+                      anchor={anchor}
+                      setAnchor={setAnchor}
+                      seenAt={seenAt}
+                      now={now}
+                      onAdd={() => setAdding(true)}
+                    />
+                  </motion.div>
+                </AnimatePresence>
+              </div>
             </FeedBoundary>
           </section>
           <div className="lg:col-span-4">
@@ -169,7 +167,8 @@ function Greeting({ creators, seenAt, now }: { creators: Creator[] | undefined; 
 
   return (
     <div className="pt-6 lg:pt-14">
-      <h1 className="num font-serif text-[24px] leading-[1.15] tracking-[-0.01em] md:text-[36px] md:leading-[1.1] lg:text-[48px] lg:leading-[1.05]">
+      {/* On a phone the greeting runs to two lines: hold them while it loads so nothing below shifts. */}
+      <h1 className="num min-h-[2.3em] font-serif text-[24px] leading-[1.15] tracking-[-0.01em] md:min-h-0 md:text-[36px] md:leading-[1.1] lg:text-[48px] lg:leading-[1.05]">
         {words.map((word, i) => (
           <Fragment key={i}>
             {i > 0 && " "}

@@ -53,10 +53,26 @@ html {
   transform: scale(0.97);
 }
 
-/* Card hover: background only, and only with a real pointer. */
+/* Pictures fade in when loaded instead of popping. */
+.fade-img {
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+}
+.fade-img[data-loaded] {
+  opacity: 1;
+}
+
+.thumb {
+  transition: transform 200ms var(--ease-out);
+}
+
+/* Card hover: a tone step, the picture at most 2% larger, and only with a real pointer. */
 @media (hover: hover) and (pointer: fine) {
   .card:hover {
     background-color: var(--color-hover);
+  }
+  .card:hover .thumb {
+    transform: scale(1.02);
   }
   .ghost:hover {
     background-color: var(--color-active);
@@ -115,7 +131,8 @@ html {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .press:active {
+  .press:active,
+  .card:hover .thumb {
     transform: none;
   }
   .popup[data-starting-style],

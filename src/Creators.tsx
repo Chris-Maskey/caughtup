@@ -12,19 +12,33 @@ import { easeOut } from "./motion";
 
 export type Creator = FunctionReturnType<typeof api.creators.list>[number];
 
+// Fades in once loaded, so a picture never pops in; its parent holds the space.
+export function Img({ className, ...props }: React.ComponentProps<"img">) {
+  return (
+    <img
+      alt=""
+      referrerPolicy="no-referrer"
+      {...props}
+      ref={(el) => {
+        if (el?.complete && el.naturalWidth) el.dataset.loaded = "";
+      }}
+      onLoad={(e) => {
+        e.currentTarget.dataset.loaded = "";
+      }}
+      className={clsx("fade-img", className)}
+    />
+  );
+}
+
 export function Avatar({ creator, size }: { creator: Pick<Creator, "name" | "avatarUrl">; size: number }) {
   const [broken, setBroken] = useState(false);
   const style = { width: size, height: size };
   if (creator.avatarUrl && !broken) {
+    // The creator's tint shows until the picture has faded in over it.
     return (
-      <img
-        src={creator.avatarUrl}
-        alt=""
-        style={style}
-        referrerPolicy="no-referrer"
-        onError={() => setBroken(true)}
-        className="flex-none rounded-full object-cover"
-      />
+      <span style={{ ...style, background: tint(creator.name).background }} className="flex-none overflow-hidden rounded-full">
+        <Img src={creator.avatarUrl} onError={() => setBroken(true)} className="size-full object-cover" />
+      </span>
     );
   }
   return (
