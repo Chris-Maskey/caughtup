@@ -2,6 +2,8 @@
 
 Follow specific creators and read only their posts, newest first, in one feed that ends at "You're all caught up". No algorithm, no suggestions, no ads. Design notes are in `CONTEXT.md`.
 
+Live at https://caughtup-beta.vercel.app. Sign in with Google or a passkey.
+
 ## Run it
 
 Needs Node 22+ and pnpm.
