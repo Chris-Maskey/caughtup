@@ -1,14 +1,17 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Select } from "@base-ui/react/select";
+import NumberFlow from "@number-flow/react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
-import { useEffect, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { Fragment, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { Creators, itemClass, type Creator } from "./Creators";
 import { Feed, FeedBoundary } from "./Feed";
-import { partOfDay, plural, since } from "./format";
+import { partOfDay, since } from "./format";
+import { blur, easeOut } from "./motion";
 
 const SEEN_KEY = "curatedfeed:seenAt";
 const DAY = 86_400_000;
@@ -112,28 +115,63 @@ export function App() {
   );
 }
 
+const GREETED_KEY = "curatedfeed:greeted";
+
 function Greeting({ creators, seenAt, now }: { creators: Creator[] | undefined; seenAt: number; now: number }) {
   const summary = useQuery(api.posts.summary, { since: seenAt });
-  const hello = partOfDay(now);
-  const when = since(seenAt, now);
-  const line =
+  const reduce = useReducedMotion();
+  // The reveal plays on the first full greeting of a browser session, never again.
+  const [reveal, setReveal] = useState(() => !sessionStorage.getItem(GREETED_KEY));
+  const hello = `${partOfDay(now)}.`;
+  const when = `${since(seenAt, now)}.`;
+  const noun = (n: number, one: string) => (n === 1 ? one : `${one}s`);
+  const words =
     creators === undefined || summary === undefined
-      ? `${hello}.`
+      ? [hello]
       : creators.length === 0
-        ? `${hello}. Paste a creator's link to start your feed.`
+        ? split(hello, "Paste a creator's link to start your feed.")
         : summary.posts === 0
-          ? `${hello}. Nothing new from your ${plural(creators.length, "creator")} ${when}.`
-          : `${hello}. ${plural(summary.posts, "new post")} from ${plural(summary.creators, "creator")} ${when}.`;
+          ? split(hello, "Nothing new from your", creators.length, noun(creators.length, "creator"), when)
+          : split(hello, summary.posts, noun(summary.posts, "new post"), "from", summary.creators, noun(summary.creators, "creator"), when);
+  const ready = words.length > 1;
+
+  useEffect(() => {
+    if (!ready) return;
+    sessionStorage.setItem(GREETED_KEY, "1");
+    setReveal(false);
+  }, [ready]);
+
+  // Word k of n starts at an eased fraction of the span: early gaps near 60ms, later ones closer.
+  const span = Math.min(40 * (words.length - 2), 280) / 1000;
+  const delay = (i: number) => span * (1 - (1 - (i - 1) / Math.max(words.length - 2, 1)) ** 1.5);
+
   return (
     <div className="pt-6 lg:pt-14">
       <h1 className="num font-serif text-[24px] leading-[1.15] tracking-[-0.01em] md:text-[36px] md:leading-[1.1] lg:text-[48px] lg:leading-[1.05]">
-        {line}
+        {words.map((word, i) => (
+          <Fragment key={i}>
+            {i > 0 && " "}
+            <motion.span
+              className="inline-block"
+              initial={reveal && i > 0 ? { opacity: 0, y: 4, filter: blur(4, reduce) } : false}
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              transition={{ duration: 0.3, ease: easeOut, delay: delay(i) }}
+            >
+              {typeof word === "number" ? <NumberFlow value={word} /> : word}
+            </motion.span>
+          </Fragment>
+        ))}
       </h1>
       <p className="mt-3 text-muted">
         {new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(now)}
       </p>
     </div>
   );
+}
+
+// Words for the greeting; numbers stay numbers so NumberFlow can roll them.
+function split(...parts: (string | number)[]) {
+  return parts.flatMap<string | number>((p) => (typeof p === "number" ? p : p.split(" ")));
 }
 
 function Filter({ creators, filter, setFilter }: { creators: Creator[]; filter: Id<"creators"> | null; setFilter: (id: Id<"creators"> | null) => void }) {
