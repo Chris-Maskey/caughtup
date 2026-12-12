@@ -92,7 +92,7 @@ For UI work, use these skills: `/emil-design-eng` (polish and interactions), `/d
 - **Greeting:** the `h1` is a typeset greeting built from real data, for example "Evening. 12 new posts from 8 creators since this morning." Set it in Instrument Serif at 48px, or 24px on a phone. Never write "Welcome back". Use no emoji.
 - **Type:** Instrument Sans at weights 400, 500 and 600. Body text is 14px, and the creator panel title is 14/600. Use tabular figures for all counts and times. Use sentence case and no letter-spaced capitals.
 - **Colour:** the ground is `#ffffff`, the panels are `#f9f9f9`, the text is `#1f201d` and the muted text is `#636361`. The one accent, teal `#1b6e66`, is on less than 2% of the screen, and only on the main action and on unread markers. Red `#b42318` is only for a failing feed.
-- **Surfaces:** each layer is one tone step off white. Cards have a 22px radius, and controls and the main button are fully round. Nothing at rest has a shadow. The only things that float are the "N new posts" pill and menus.
+- **Surfaces:** each layer is one tone step off white. Cards have a 22px radius, and controls and the main button are fully round. Nothing at rest has a shadow. The only things that float are the "N new posts" pill, menus and the dialog.
 - **What only this product has:** the "You're all caught up" end of the feed, built from real data, for example "That's everything from your 14 creators since Tuesday." This is the product's promise. It is the one element only this product has.
 - **Creator identity:** each creator gets a stable pale tint from their name, shown on their avatar fallback. Platform badges are small and neutral.
 - **Not used:** count tiles or statistics nobody needs, gradients, glass, icons in tinted squares, a grey tray around every card, monospace text, small labels above headings, and fake data.
@@ -104,28 +104,35 @@ For UI work, use these skills: `/emil-design-eng` (polish and interactions), `/d
 | Add-creator dialog, creator menu, filter select | base-ui |
 | "Added Marques Brownlee" and error messages | Sonner |
 | Conditional class names | clsx |
+| Motion that CSS cannot do: exits, layout moves, interrupted state changes | motion (`motion/react`) |
+| Counts that change (greeting, pill, "N of 200") | @number-flow/react |
 | A feed longer than about 1,000 cards | Virtuoso. Not needed in v1, because of pagination and the 90-day limit. |
 
-Do not install Motion in v1. CSS transitions handle every animation below.
+Use plain CSS for hover, press, image fades, menus, the dialog and the caught-up check. Use motion only where an element leaves the DOM, moves to a new layout position, or must stop mid-way and turn back. `main.tsx` wraps the app in `<MotionConfig reducedMotion="user">` and calls `preloadFeatures()`, because motion fetches its layout code on first use and would miss the first layout animation. Shared values are in `src/motion.ts`.
 
 **Motion** (from `animate`; every row is set by how often the user sees it):
 
 | Element | How often | Decision |
 |---|---|---|
 | Feed cards loading or paging | Tens of times a day | No entrance animation. New cards appear at once, with no stagger. |
-| New posts arriving while the user reads | Often | Never insert posts above the user's reading position. Show a floating "N new posts" pill instead. It enters with `@starting-style`: `translateY(-8px)` and opacity, 200ms, `--ease-out`. It exits in 150ms. A click scrolls to the top. |
-| Button and card press | Every press | `scale(0.97)`, 160ms, `--ease-out` |
-| Card hover | Often | Background colour only, 150ms `ease`, only inside `@media (hover: hover) and (pointer: fine)` |
-| Creator added or removed | Sometimes | Added: opacity and `translateY(4px)`, 200ms `--ease-out`. Removed: 150ms. |
-| Menus and popovers | Sometimes | base-ui with `transform-origin: var(--transform-origin)`. Scale from 0.97 with opacity, 150ms `--ease-out`. |
-| Add-creator dialog | Sometimes | Centred. Scale from 0.97 with opacity, 200ms `--ease-out`. |
-| Toasts | Sometimes | Sonner defaults |
-| Caught-up end state | Once a session | Fades in at 300ms when it scrolls into view. No confetti. |
 | Keyboard shortcuts (`j`/`k` to move, `o` to open) | 100+ times a day | No animation |
+| Button and card press | Every press | `scale(0.97)`, 160ms, `--ease-out`. CSS `.press`; motion `whileTap` on dialog buttons that motion also animates. |
+| Card hover | Often | Background tone step, 150ms `ease`, and the thumbnail at most `scale(1.02)`, 200ms `--ease-out`. Only inside `@media (hover: hover) and (pointer: fine)`. |
+| Images and avatars | Often | Fade in on load, opacity 200ms `--ease-out`, inside a frame that holds the space. |
+| Counts | Often | NumberFlow rolls the digits. |
+| New posts arriving while the user reads | Often | Never insert posts above the reading position. A floating "N new posts" pill enters with opacity and `y: -8`, 200ms `--ease-out`, and exits in 150ms. A click scrolls to the top, then the cards that were there slide down with a layout spring (`duration: 0.45, bounce: 0`) and the new ones fade in from `y: -8` after 100ms. |
+| Filter change | Sometimes | The old and new lists crossfade in place, 180ms `--ease-out`, with `blur(2px)`. The new list is fetched first, so no skeleton shows. If the feed top is above the screen, it scrolls back to just under the top bar. |
+| First load | Once a visit | Quiet skeletons at the real card and row sizes, in the panel tone, no shimmer. They fade out in 150ms as the content fades in over 200ms. |
+| Creator added or removed | Sometimes | The row opens or closes in place: height and opacity, 220ms in, 160ms out, `--ease-out`. The rows below follow the height change. Remove is optimistic. |
+| Add-creator dialog | Sometimes | Centred. Scale from 0.97 with opacity, 200ms `--ease-out`. The button morphs Add, Adding (spinner), Added (check): labels crossfade with `blur(4px)` and the width follows with a spring (`duration: 0.3, bounce: 0`). The panel holds its rows until the dialog has closed, then the new row opens. Errors show under the field (`aria-describedby`) and in a toast. |
+| Menus and popovers | Sometimes | base-ui with `transform-origin: var(--transform-origin)`. Scale from 0.97 with opacity, 150ms `--ease-out`. |
+| Toasts | Sometimes | Sonner defaults |
+| Greeting | Once a browser session | Word by word: opacity, `y: 4` and `blur(4px)`, 300ms `--ease-out` each, with a stagger that starts at about 40ms and shortens. All done in under 600ms. Not again until the next session (`sessionStorage`). This is the one entrance on the screen; it is rare enough to be a moment. |
+| Caught-up end state | Once a browser session | The first time it scrolls into view, a check draws its stroke, 500ms `--ease-in-out`, and the words fade in 300ms after a 200ms wait. Later it rests, already drawn. No confetti. |
 
-- **Easing tokens:** `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` and `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`.
-- **Properties:** animate only `transform` and `opacity`. Never use `transition: all`. Never animate from `scale(0)`.
-- **Reduced motion:** under `prefers-reduced-motion`, keep the opacity changes and remove all movement.
+- **Easing tokens:** `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` and `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`. Things that move use a critically damped spring (`bounce: 0`).
+- **Properties:** animate only `transform`, `opacity`, `filter: blur()` under 20px, and height for creator rows. Never use `transition: all`. Never animate from `scale(0)`. Never use `ease-in`.
+- **Reduced motion:** keep the opacity and colour changes, and remove travel, blur, scale, springs and the check draw. `MotionConfig` drops transforms and layout; blur goes through `blur()` in `src/motion.ts`; CSS has its own `prefers-reduced-motion` block.
 
 **Check before shipping:** run `lint.mjs` and `inspect.mjs --app` from `design-taste-frontend` on the production build, at 1440, 768 and 390px. Fix every FAIL, then review the screenshots.
 
