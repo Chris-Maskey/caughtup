@@ -1,0 +1,185 @@
+// Pure feed resolving and parsing. No Convex imports: tested against saved feeds in fixtures/.
+import { XMLParser } from "fast-xml-parser";
+
+export type ParsedPost = {
+  externalId: string;
+  url: string;
+  title: string;
+  text?: string;
+  thumbnailUrl?: string;
+  publishedAt: number;
+};
+
+export type ParsedFeed = {
+  title: string;
+  imageUrl?: string;
+  posts: ParsedPost[];
+  skipped: string[];
+};
+
+const TEXT_LIMIT = 400;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+export const MAX_FAILURES = 10;
+
+const parser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: "@_",
+  parseTagValue: false,
+  parseAttributeValue: false,
+  htmlEntities: true,
+  isArray: (name) => ["item", "entry", "link", "media:content", "media:thumbnail"].includes(name),
+});
+
+export function looksLikeFeed(body: string): boolean {
+  return /^\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*<(rss|feed|rdf:RDF)[\s>]/i.test(body);
+}
+
+// The first <link rel="alternate" type="application/rss+xml|atom+xml"> on a page, made absolute.
+export function findFeedLink(html: string, baseUrl: string): string | null {
+  for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
+    const attr = (name: string) =>
+      tag.match(new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"))?.slice(2).find((x) => x !== undefined);
+    const rel = attr("rel")?.toLowerCase().split(/\s+/) ?? [];
+    const type = attr("type")?.toLowerCase();
+    const href = attr("href");
+    if (rel.includes("alternate") && (type === "application/rss+xml" || type === "application/atom+xml") && href) {
+      return new URL(decodeEntities(href), baseUrl).href;
+    }
+  }
+  return null;
+}
+
+export function findImage(html: string): string | undefined {
+  const m = html.match(/<meta\b[^>]*property\s*=\s*["']og:image["'][^>]*>/i)?.[0].match(/content\s*=\s*["']([^"']+)["']/i);
+  return m?.[1] ? decodeEntities(m[1]) : undefined;
+}
+
+// Given the body fetched from a user-pasted URL, the feed URL to follow: the URL itself if it is a feed.
+export function resolveFeedUrl(url: string, body: string): string | null {
+  return looksLikeFeed(body) ? url : findFeedLink(body, url);
+}
+
+export function normalizeFeedUrl(url: string): string {
+  const u = new URL(url);
+  u.hash = "";
+  u.hostname = u.hostname.toLowerCase();
+  if (u.protocol === "http:") u.protocol = "https:";
+  return u.href;
+}
+
+export function parseFeed(xml: string): ParsedFeed {
+  const doc = parser.parse(xml) as Record<string, any>;
+  if (doc.feed) return parseAtom(doc.feed);
+  const channel = doc.rss?.channel ?? doc["rdf:RDF"]?.channel;
+  if (!channel) throw new Error("Not an RSS or Atom feed");
+  return parseRss(channel, doc.rss?.channel ? channel.item : doc["rdf:RDF"].item);
+}
+
+function parseAtom(feed: Record<string, any>): ParsedFeed {
+  const out: ParsedFeed = { title: cleanTitle(text(feed.title)), imageUrl: str(feed.icon) ?? str(feed.logo), posts: [], skipped: [] };
+  for (const entry of feed.entry ?? []) {
+    const links: any[] = entry.link ?? [];
+    const link = links.find((l) => !l["@_rel"] || l["@_rel"] === "alternate") ?? links[0];
+    const group = entry["media:group"] ?? {};
+    push(out, {
+      externalId: text(entry["yt:videoId"]) || text(entry.id),
+      url: link?.["@_href"] ?? "",
+      title: text(entry.title),
+      text: plain(text(group["media:description"]) || text(entry.summary) || text(entry.content)),
+      thumbnailUrl: group["media:thumbnail"]?.[0]?.["@_url"] ?? image(entry),
+      publishedAt: Date.parse(text(entry.published) || text(entry.updated)),
+    });
+  }
+  return out;
+}
+
+function parseRss(channel: Record<string, any>, items: any[] = []): ParsedFeed {
+  const out: ParsedFeed = { title: cleanTitle(text(channel.title)), imageUrl: str(channel.image?.url), posts: [], skipped: [] };
+  for (const item of items) {
+    const link = text(item.link?.[0]);
+    const body = plain(text(item.description) || text(item["content:encoded"]));
+    push(out, {
+      externalId: text(item.guid) || link,
+      url: link,
+      title: plain(text(item.title)) ?? "",
+      text: body,
+      thumbnailUrl: image(item),
+      publishedAt: Date.parse(text(item.pubDate) || text(item["dc:date"])),
+    });
+  }
+  return out;
+}
+
+// Validate at the boundary: a bad item is skipped with a reason, never saved.
+function push(out: ParsedFeed, post: ParsedPost) {
+  const problem = !post.externalId
+    ? "no id"
+    : !/^https?:\/\//.test(post.url)
+      ? "no link"
+      : !Number.isFinite(post.publishedAt)
+        ? "no date"
+        : !post.title && !post.text
+          ? "no title or text"
+          : null;
+  if (problem) out.skipped.push(`${post.externalId || post.url || "item"}: ${problem}`);
+  else out.posts.push(dropUndefined(post));
+}
+
+function dropUndefined(post: ParsedPost): ParsedPost {
+  return Object.fromEntries(Object.entries(post).filter(([, v]) => v !== undefined)) as ParsedPost;
+}
+
+function image(node: Record<string, any>): string | undefined {
+  const media = (node["media:content"] ?? []).find((m: any) => m["@_medium"] === "image" || /^image\//.test(m["@_type"] ?? ""));
+  const enclosure = node.enclosure;
+  return (
+    media?.["@_url"] ??
+    node["media:thumbnail"]?.[0]?.["@_url"] ??
+    (/^image\//.test(enclosure?.["@_type"] ?? "") ? enclosure["@_url"] : undefined)
+  );
+}
+
+// Bluesky titles read "@handle - Name".
+function cleanTitle(title: string): string {
+  return title.replace(/^@\S+ - /, "").trim();
+}
+
+function text(node: unknown): string {
+  if (node == null) return "";
+  if (typeof node === "string" || typeof node === "number") return String(node).trim();
+  if (typeof node === "object" && "#text" in node) return String(node["#text"]).trim();
+  return "";
+}
+
+function str(node: unknown): string | undefined {
+  return text(node) || undefined;
+}
+
+function plain(html: string): string | undefined {
+  const t = decodeEntities(html.replace(/<(br|\/p|\/div|\/li)\b[^>]*>/gi, "\n").replace(/<[^>]*>/g, ""))
+    .replace(/[ \t]+/g, " ")
+    .replace(/\s*\n\s*/g, "\n")
+    .trim();
+  if (!t) return undefined;
+  return t.length > TEXT_LIMIT ? `${t.slice(0, TEXT_LIMIT - 1).trimEnd()}…` : t;
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+function decodeEntities(s: string): string {
+  return s.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (m, e: string) =>
+    e[0] === "#"
+      ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10))
+      : (ENTITIES[e.toLowerCase()] ?? m),
+  );
+}
+
+// Poll fast when a source posts often, back off on errors, stop after MAX_FAILURES in a row.
+export function nextFetchDelay(lastPostAt: number | undefined, failures: number, now: number): number {
+  if (failures >= MAX_FAILURES) return Infinity;
+  if (failures > 0) return Math.min(15 * MINUTE * 2 ** failures, DAY);
+  const age = now - (lastPostAt ?? 0);
+  return age < DAY ? 15 * MINUTE : age < 7 * DAY ? HOUR : 6 * HOUR;
+}
